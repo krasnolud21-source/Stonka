@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moje produkty</title>
+<style>
+:root{--bg:#eef3ee;--card:#fff;--ink:#14261b;--mut:#55695c;--line:#c5d3c8;--acc:#17663a;--on:#fff;--tag:#ffe45c;--tagink:#241f00;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1913;--card:#18251d;--ink:#e8f2ea;--mut:#9db3a4;--line:#32463a;--acc:#6fd694;--on:#06210f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1913;--card:#18251d;--ink:#e8f2ea;--mut:#9db3a4;--line:#32463a;--acc:#6fd694;--on:#06210f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:1.5rem;margin:0 0 12px}
+input,select,button,.btn{font:inherit;border-radius:10px;padding:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input,select{width:100%}
+#cat{margin-top:8px}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+.pic{width:56px;height:56px;object-fit:cover;border-radius:8px;font-size:2.2rem;line-height:56px;text-align:center}
+button,.btn{cursor:pointer;text-align:center;font-weight:600}
+.main{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.row{display:flex;gap:8px;margin:8px 0}.row>*{flex:1}
+label{display:block;font-size:.9rem;color:var(--mut)}
+form,li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
+form label{margin-bottom:8px}
+ul{list-style:none;padding:0}
+li{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+li>div{flex:1 1 60%;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--mut)}
+li svg{display:block;max-width:100%;height:auto;margin-top:6px;border-radius:6px}
+.plu{background:var(--tag);color:var(--tagink);font-weight:800;font-size:1.3rem;border-radius:6px;padding:6px 8px;min-width:64px;text-align:center}
+li button{padding:8px}
+#msg{color:var(--mut);min-height:1.4em}
+[hidden]{display:none!important}
+body.locked main>:not(h1,#login,#msg){display:none!important}
+</style>
+</head>
+<body class="locked">
+<main>
+<h1>Moje produkty</h1>
+<form id="login" hidden>
+<label>Login<input name="mail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+<label>Hasło<input name="pass" type="password" required autocomplete="current-password"></label>
+<div class="row"><button type="button" id="go" class="main">Zaloguj</button></div>
+<p id="info" role="alert"></p>
+</form>
+<input id="q" type="search" placeholder="Szukaj: nazwa lub PLU" aria-label="Szukaj produktu">
+<select id="cat" aria-label="Filtruj według kategorii"><option value="">Wszystkie kategorie</option></select>
+<div class="row">
+<label class="btn">Zdjęcie / skan<input id="photo" type="file" accept="image/*" capture="environment" hidden></label>
+<button id="add" class="main">Dodaj produkt</button>
+</div>
+<p id="msg" role="status"></p>
+<form id="f" hidden>
+<label>Nazwa<input name="name" required maxlength="120"></label>
+<label>Kod PLU<input name="plu" inputmode="numeric" maxlength="20"></label>
+<label>Kategoria<select name="category"></select></label>
+<label><input type="checkbox" name="useOwn"> Dodaj własne zdjęcie</label>
+<label id="ownBox" hidden>Zrób lub wybierz zdjęcie<input type="file" name="own" accept="image/*"></label>
+<div class="row"><button type="button" id="cancel">Anuluj</button><button class="main">Zapisz</button></div>
+</form>
+<ul id="list"></ul>
+<div class="row"><button id="exp">Zapisz kopię</button><label class="btn">Wczytaj kopię<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
+<div class="row"><button id="out" hidden>Wyloguj</button></div>
+<div id="reader" hidden></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const $=s=>document.querySelector(s),f=$("#f"),q=$("#q"),msg=$("#msg");
+let col=null,ai=null,items=[],editId=null;
+const cat=$("#cat");
+for(const c of ["Bez kategorii","Owoce","Warzywa","Pieczywo","Nabiał","Mięso i wędliny","Napoje","Słodycze","Chemia","Non food","Inne"]){
+  cat.add(new Option(c,c));f.elements.category.add(new Option(c,c));
+}
+const catOf=p=>p.category||"Bez kategorii";
+const icons=[["banan","🍌"],["jabl","🍎"],["gruszk","🍐"],["cytryn","🍋"],["pomarancz","🍊"],["truskaw","🍓"],["winogron","🍇"],["pomidor","🍅"],["ogorek","🥒"],["marchew","🥕"],["ziemniak","🥔"],["cebul","🧅"],["papryk","🫑"],["chleb","🍞"],["bulk","🥖"],["mleko","🥛"],["jaj","🥚"],["woda","💧"]];
+const catIcons={"Owoce":"🍎","Warzywa":"🥦","Pieczywo":"🥐","Nabiał":"🧀","Mięso i wędliny":"🥩","Napoje":"🥤","Słodycze":"🍬","Chemia":"🧴","Non food":"🛍️"};
+function pic(p){
+  if(String(p.img||"").startsWith("data:image/")){const i=el("img","","pic");i.src=p.img;i.alt=p.name;return i}
+  const hit=icons.find(x=>norm(p.name).includes(x[0]));
+  return el("span",hit?hit[1]:catIcons[p.category]||"📦","pic");
+}
+async function shrink(file){
+  const b=await createImageBitmap(file),s=Math.min(1,240/Math.max(b.width,b.height)),c=document.createElement("canvas");
+  c.width=Math.round(b.width*s);c.height=Math.round(b.height*s);
+  c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.75);
+}
+const syncOwn=()=>$("#ownBox").hidden=!f.elements.useOwn.checked;
+f.elements.useOwn.onchange=syncOwn;
+const say=t=>msg.textContent=t;
+const norm=s=>String(s||"").toLowerCase().replace(/ł/g,"l").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+  const t=norm(q.value.trim()),ul=$("#list");ul.textContent="";
+  const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&norm([p.name,p.plu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pl"));
+  for(const p of found){
+    const li=document.createElement("li"),d=document.createElement("div");
+    d.append(el("strong",p.name),el("small",catOf(p)));
+    const ed=el("button","Edytuj"),del=el("button","Usuń");
+    ed.onclick=()=>openForm(p,p.id);
+    del.onclick=async()=>{
+      if(del.textContent==="Usuń"){del.textContent="Na pewno?";return}
+      try{await col.doc(p.id).delete();say("Usunięto.")}catch(e){say("Nie udało się usunąć.")}
+    };
+    if(p.plu){
+      const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+      try{JsBarcode(svg,p.plu,{format:"CODE128",width:2,height:56,margin:12,fontSize:16,background:"#fff",lineColor:"#000"});
+        const w=svg.getAttribute("width"),h=svg.getAttribute("height");
+        svg.setAttribute("viewBox","0 0 "+parseFloat(w)+" "+parseFloat(h));
+        svg.setAttribute("aria-label","Kod kreskowy PLU "+p.plu);d.append(svg)}catch(e){}
+    }
+    li.append(pic(p),el("span",p.plu||"–","plu"),d,ed,del);ul.append(li);
+  }
+  if(col&&!found.length)ul.append(el("li",items.length?"Brak wyników. Możesz dodać ten produkt.":"Lista jest pusta. Dodaj pierwszy produkt."));
+}
+function openForm(p={},id=null){
+  editId=id;f.reset();
+  for(const k of ["name","plu"])f.elements[k].value=p[k]||"";
+  f.elements.category.value=p.category||(id?"":cat.value)||"Bez kategorii";
+  f.elements.useOwn.checked=!!p.img;syncOwn();
+  f.hidden=false;f.scrollIntoView();
+}
+$("#add").onclick=()=>openForm(/^\d+$/.test(q.value)?{plu:q.value}:{name:q.value});
+$("#cancel").onclick=()=>f.hidden=true;
+q.oninput=render;
+cat.onchange=render;
+f.onsubmit=async e=>{
+  e.preventDefault();
+  if(!col){say("Brak połączenia z chmurą, nie zapisano.");return}
+  const p={};for(const k of ["name","plu","category"])p[k]=f.elements[k].value.trim();
+  const old=items.find(x=>x.id===editId);if(old&&old.ean)p.ean=old.ean;
+  if(f.elements.useOwn.checked){
+    const file=f.elements.own.files[0];
+    try{if(file)p.img=await shrink(file);else if(old&&old.img)p.img=old.img}catch(err){say("Nie udało się wczytać zdjęcia. Wybierz inne.");return}
+    if(!p.img){say("Wybierz zdjęcie albo odznacz haczyk.");return}
+  }
+  const dup=items.find(x=>x.id!==editId&&p.plu&&x.plu===p.plu);
+  if(dup){say("Ten kod ma już produkt: "+dup.name);return}
+  try{
+    await col.doc(editId||"p"+Date.now()+Math.random().toString(36).slice(2,6)).set(p);
+    f.hidden=true;q.value="";cat.value="";render();say("Zapisano w tym telefonie.");
+  }catch(err){say("Nie udało się zapisać. Spróbuj ponownie.")}
+};
+function found(data){
+  const hit=items.find(p=>data.plu&&(p.plu===data.plu||p.ean===data.plu))
+    ||items.find(p=>data.name&&norm(p.name)===norm(data.name));
+  if(hit){cat.value="";q.value=hit.name;render();say("Znaleziono na liście.")}
+  else{openForm(data);say("Nie ma na liście. Sprawdź dane i zapisz.")}
+}
+$("#photo").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";if(!file)return;
+  say("Sprawdzam zdjęcie…");
+  try{
+    const code=await new Html5Qrcode("reader").scanFile(file,false);
+    found({plu:code});return;
+  }catch(err){}
+  if(!ai){say("Nie odczytano kodu. Zrób ostrzejsze zdjęcie z bliska.");return}
+  try{
+    const r=await ai.json('Zdjęcie produktu ze sklepu. Zwróć wyłącznie JSON {"name":"nazwa po polsku","plu":""}. plu wpisz tylko, jeśli cyfry kodu są widoczne na zdjęciu. Niczego nie zgaduj.',{images:[file]});
+    found({name:String(r.name||""),plu:String(r.plu||"")});
+  }catch(err){say("Nie udało się rozpoznać zdjęcia. Wpisz dane ręcznie.")}
+};
+const KEY="moje-produkty";
+function save(list){localStorage.setItem(KEY,JSON.stringify(list));items=list;render()}
+const store={doc:id=>({
+  set:async p=>save([...items.filter(x=>x.id!==id),{...p,id}]),
+  delete:async()=>save(items.filter(x=>x.id!==id))
+})};
+// Konfiguracja Firebase
+const firebaseConfig = {
+  apiKey: "AIzaSyC9CnDeYwxKf0qa3-wtHnTglOZjbkJ4E5E",
+  authDomain: "moje-produkty-68b21.firebaseapp.com",
+  projectId: "moje-produkty-68b21",
+  storageBucket: "moje-produkty-68b21.firebasestorage.app",
+  messagingSenderId: "534924415315",
+  appId: "1:534924415315:web:3a85eee52edd6081f891a6"
+};
+
+function startLocal(){
+try{
+  const data=JSON.parse(localStorage.getItem(KEY)||"[]");
+  if(!Array.isArray(data))throw 0;
+  items=data;col=store;render();
+}catch(e){say("Nie można odczytać zapisanej listy w tej przeglądarce.")}
+  say("Tryb lokalny: brak konfiguracji Firebase.");
+}
+const toMail=v=>{v=v.trim().toLowerCase();return v.includes("@")?v:v+"@example.com"};
+function startCloud(){
+  firebase.initializeApp(firebaseConfig);
+  const auth=firebase.auth(),login=$("#login");
+  let stop=null;
+  $("#out").onclick=()=>auth.signOut();
+  const info=t=>$("#info").textContent=t;
+  const signIn=async e=>{
+    if(e)e.preventDefault();
+    if(!login.elements.mail.value.trim()||!login.elements.pass.value){info("Wpisz login i hasło.");return}
+    info("Loguję…");
+    try{await auth.signInWithEmailAndPassword(toMail(login.elements.mail.value),login.elements.pass.value)}
+    catch(err){info("Nie udało się zalogować. Błąd: "+(err.code||err.message))}
+  };
+  login.onsubmit=signIn;$("#go").onclick=signIn;
+  login.onkeydown=e=>{if(e.key==="Enter")signIn(e)};
+  auth.onAuthStateChanged(user=>{
+    if(stop)stop();stop=null;col=null;items=[];render();
+    info("");login.hidden=!!user;document.body.classList.toggle("locked",!user);$("#out").hidden=!user;
+    if(!user){f.hidden=true;login.reset()}
+    if(!user){say("Zaloguj się, aby zobaczyć listę.");return}
+    col=firebase.firestore().collection("products");
+    stop=col.onSnapshot(q=>{items=q.docs.map(d=>({...d.data(),id:d.id}));say("Zsynchronizowano.");render()},
+      ()=>say("Brak dostępu do chmury. Sprawdź reguły w Firebase."));
+  });
+}
+if(!firebaseConfig){document.body.classList.remove("locked");startLocal()}
+else if(window.firebase)startCloud();
+else say("Nie wczytano Firebase. Sprawdź internet i odśwież.");
+$("#exp").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:"application/json"}));
+  a.download="produkty-kopia.json";a.click();
+};
+$("#imp").onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";if(!file||!col)return;
+  try{
+    const add=JSON.parse(await file.text()).filter(p=>p&&p.id&&p.name);
+    const map=new Map(items.map(p=>[p.id,p]));add.forEach(p=>map.set(p.id,p));
+    for(const {id,...p} of add)await col.doc(id).set(p);say("Wczytano kopię.");
+  }catch(err){say("Nie udało się wczytać kopii.")}
+};
+</script>
+</body>
+</html>
