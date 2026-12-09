@@ -57,6 +57,12 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 <form id="f" hidden>
 <label>Nazwa<input name="name" required maxlength="120"></label>
 <label>Kod PLU<input name="plu" inputmode="numeric" maxlength="20"></label>
+<label><input type="checkbox" name="useOld"> Dodaj stary PLU</label>
+<div id="oldBox" hidden>
+<label class="btn">Zrób zdjęcie kodu kreskowego<input type="file" name="oldPhoto" accept="image/*" capture="environment" hidden></label>
+<label>Stary kod<input name="oldPlu" inputmode="numeric" maxlength="30"></label>
+<p id="oldInfo" role="status"></p>
+</div>
 <label>Kategoria<select name="category"></select></label>
 <label><input type="checkbox" name="useOwn"> Dodaj własne zdjęcie</label>
 <label id="ownBox" hidden>Zrób lub wybierz zdjęcie<input type="file" name="own" accept="image/*"></label>
@@ -96,11 +102,20 @@ async function shrink(file){
 }
 const syncOwn=()=>$("#ownBox").hidden=!f.elements.useOwn.checked;
 f.elements.useOwn.onchange=syncOwn;
+const oldInfo=t=>$("#oldInfo").textContent=t;
+const syncOld=()=>$("#oldBox").hidden=!f.elements.useOld.checked;
+f.elements.useOld.onchange=syncOld;
+f.elements.oldPhoto.onchange=async e=>{
+  const file=e.target.files[0];e.target.value="";if(!file)return;
+  oldInfo("Odczytuję kod…");
+  try{f.elements.oldPlu.value=await new Html5Qrcode("reader").scanFile(file,false);oldInfo("Odczytano. Kliknij Zapisz.")}
+  catch(err){oldInfo("Nie odczytano kodu. Zrób ostrzejsze zdjęcie lub wpisz go ręcznie.")}
+};
 const say=t=>msg.textContent=t;
 const norm=s=>String(s||"").toLowerCase().replace(/ł/g,"l").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function showBig(p){
-  const code=p.ean||p.plu;
+  const code=p.plu||p.ean;
   if(!code){say("Ten produkt nie ma kodu.");return}
   const svg=$("#big svg"),draw=format=>{
     JsBarcode(svg,code,{format,width:3,height:180,margin:30,fontSize:28,background:"#fff",lineColor:"#000"});
@@ -113,7 +128,7 @@ function showBig(p){
 $("#big").onclick=()=>$("#big").hidden=true;
 function render(){
   const t=norm(q.value.trim()),ul=$("#list");ul.textContent="";
-  const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&norm([p.name,p.plu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pl"));
+  const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&norm([p.name,p.plu,p.oldPlu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pl"));
   for(const p of found){
     const li=document.createElement("li"),d=document.createElement("div");
     d.append(el("strong",p.name),el("small",catOf(p)));
@@ -140,6 +155,7 @@ function openForm(p={},id=null){
   for(const k of ["name","plu"])f.elements[k].value=p[k]||"";
   f.elements.category.value=p.category||(id?"":cat.value)||"Bez kategorii";
   f.elements.useOwn.checked=!!p.img;syncOwn();
+  f.elements.oldPlu.value=p.oldPlu||"";f.elements.useOld.checked=!!p.oldPlu;syncOld();oldInfo("");
   f.hidden=false;f.scrollIntoView();
 }
 $("#add").onclick=()=>openForm(/^\d+$/.test(q.value)?{plu:q.value}:{name:q.value});
@@ -151,12 +167,16 @@ f.onsubmit=async e=>{
   if(!col){say("Brak połączenia z chmurą, nie zapisano.");return}
   const p={};for(const k of ["name","plu","category"])p[k]=f.elements[k].value.trim();
   const old=items.find(x=>x.id===editId);if(old&&old.ean)p.ean=old.ean;
+  if(f.elements.useOld.checked){
+    p.oldPlu=f.elements.oldPlu.value.trim();
+    if(!p.oldPlu){say("Zeskanuj lub wpisz stary kod albo odznacz haczyk.");return}
+  }
   if(f.elements.useOwn.checked){
     const file=f.elements.own.files[0];
     try{if(file)p.img=await shrink(file);else if(old&&old.img)p.img=old.img}catch(err){say("Nie udało się wczytać zdjęcia. Wybierz inne.");return}
     if(!p.img){say("Wybierz zdjęcie albo odznacz haczyk.");return}
   }
-  const dup=items.find(x=>x.id!==editId&&p.plu&&x.plu===p.plu);
+  const dup=items.find(x=>x.id!==editId&&[p.plu,p.oldPlu].some(c=>c&&(x.plu===c||x.oldPlu===c)));
   if(dup){say("Ten kod ma już produkt: "+dup.name);return}
   try{
     await col.doc(editId||"p"+Date.now()+Math.random().toString(36).slice(2,6)).set(p);
@@ -164,7 +184,7 @@ f.onsubmit=async e=>{
   }catch(err){say("Nie udało się zapisać. Spróbuj ponownie.")}
 };
 function found(data){
-  const hit=items.find(p=>data.plu&&(p.plu===data.plu||p.ean===data.plu))
+  const hit=items.find(p=>data.plu&&[p.plu,p.oldPlu,p.ean].includes(data.plu))
     ||items.find(p=>data.name&&norm(p.name)===norm(data.name));
   if(hit){cat.value="";q.value=hit.name;render();say("Znaleziono na liście.")}
   else{openForm(data);say("Nie ma na liście. Sprawdź dane i zapisz.")}
