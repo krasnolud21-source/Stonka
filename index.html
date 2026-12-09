@@ -77,12 +77,12 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 const $=s=>document.querySelector(s),f=$("#f"),q=$("#q"),msg=$("#msg");
 let col=null,ai=null,items=[],editId=null;
 const cat=$("#cat");
-for(const c of ["Bez kategorii","Owoce","Warzywa","Pieczywo","Nabiał","Mięso i wędliny","Napoje","Słodycze","Chemia","Non food","Inne"]){
+for(const c of ["Bez kategorii","Owoce","Warzywa","Pieczywo","Nabiał","Mięso i wędliny","Napoje","Słodycze","Chemia","Non food","Spożywcze","Inne"]){
   cat.add(new Option(c,c));f.elements.category.add(new Option(c,c));
 }
 const catOf=p=>p.category||"Bez kategorii";
 const icons=[["banan","🍌"],["jabl","🍎"],["gruszk","🍐"],["cytryn","🍋"],["pomarancz","🍊"],["truskaw","🍓"],["winogron","🍇"],["pomidor","🍅"],["ogorek","🥒"],["marchew","🥕"],["ziemniak","🥔"],["cebul","🧅"],["papryk","🫑"],["chleb","🍞"],["bulk","🥖"],["mleko","🥛"],["jaj","🥚"],["woda","💧"]];
-const catIcons={"Owoce":"🍎","Warzywa":"🥦","Pieczywo":"🥐","Nabiał":"🧀","Mięso i wędliny":"🥩","Napoje":"🥤","Słodycze":"🍬","Chemia":"🧴","Non food":"🛍️"};
+const catIcons={"Owoce":"🍎","Warzywa":"🥦","Pieczywo":"🥐","Nabiał":"🧀","Mięso i wędliny":"🥩","Napoje":"🥤","Słodycze":"🍬","Chemia":"🧴","Non food":"🛍️","Spożywcze":"🛒"};
 function pic(p){
   if(String(p.img||"").startsWith("data:image/")){const i=el("img","","pic");i.src=p.img;i.alt=p.name;return i}
   const hit=icons.find(x=>norm(p.name).includes(x[0]));
