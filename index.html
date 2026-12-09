@@ -32,6 +32,9 @@ li svg{display:block;max-width:100%;height:auto;margin-top:6px;border-radius:6px
 li button{padding:8px}
 #msg{color:var(--mut);min-height:1.4em}
 [hidden]{display:none!important}
+li{cursor:pointer}
+#big{position:fixed;inset:0;z-index:9;background:#fff;color:#000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:12px;text-align:center}
+#big svg{width:100%;height:auto;max-height:70%}
 body.locked main>:not(h1,#login,#msg){display:none!important}
 </style>
 </head>
@@ -64,6 +67,7 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 <div class="row"><button id="out" hidden>Wyloguj</button></div>
 <div id="reader" hidden></div>
 </main>
+<div id="big" hidden><h2></h2><svg></svg><button type="button" class="main">Zamknij</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
@@ -95,6 +99,18 @@ f.elements.useOwn.onchange=syncOwn;
 const say=t=>msg.textContent=t;
 const norm=s=>String(s||"").toLowerCase().replace(/ł/g,"l").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function showBig(p){
+  const code=p.ean||p.plu;
+  if(!code){say("Ten produkt nie ma kodu.");return}
+  const svg=$("#big svg"),draw=format=>{
+    JsBarcode(svg,code,{format,width:3,height:180,margin:30,fontSize:28,background:"#fff",lineColor:"#000"});
+    svg.setAttribute("viewBox","0 0 "+parseFloat(svg.getAttribute("width"))+" "+parseFloat(svg.getAttribute("height")));
+  };
+  try{try{if(!/^\d{13}$/.test(code))throw 0;draw("EAN13")}catch(e){draw("CODE128")}}
+  catch(e){say("Nie można utworzyć kodu.");return}
+  $("#big h2").textContent=p.name;$("#big").hidden=false;
+}
+$("#big").onclick=()=>$("#big").hidden=true;
 function render(){
   const t=norm(q.value.trim()),ul=$("#list");ul.textContent="";
   const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&norm([p.name,p.plu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(a.name).localeCompare(String(b.name),"pl"));
@@ -114,6 +130,7 @@ function render(){
         svg.setAttribute("viewBox","0 0 "+parseFloat(w)+" "+parseFloat(h));
         svg.setAttribute("aria-label","Kod kreskowy PLU "+p.plu);d.append(svg)}catch(e){}
     }
+    li.onclick=e=>{if(!e.target.closest("button"))showBig(p)};
     li.append(pic(p),el("span",p.plu||"–","plu"),d,ed,del);ul.append(li);
   }
   if(col&&!found.length)ul.append(el("li",items.length?"Brak wyników. Możesz dodać ten produkt.":"Lista jest pusta. Dodaj pierwszy produkt."));
