@@ -65,7 +65,10 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 </div>
 <label>Kategoria<select name="category"></select></label>
 <label><input type="checkbox" name="useOwn"> Dodaj własne zdjęcie</label>
-<label id="ownBox" hidden>Zrób lub wybierz zdjęcie<input type="file" name="own" accept="image/*"></label>
+<div id="ownBox" hidden>
+<label class="btn">Zrób zdjęcie aparatem<input type="file" name="own" accept="image/*" capture="environment" hidden></label>
+<img id="prev" class="pic" alt="Podgląd zdjęcia" hidden>
+</div>
 <div class="row"><button type="button" id="cancel">Anuluj</button><button class="main">Zapisz</button></div>
 </form>
 <ul id="list"></ul>
@@ -101,7 +104,12 @@ async function shrink(file){
   return c.toDataURL("image/jpeg",.75);
 }
 const syncOwn=()=>$("#ownBox").hidden=!f.elements.useOwn.checked;
-f.elements.useOwn.onchange=syncOwn;
+const preview=src=>{const i=$("#prev");i.hidden=!src;if(src)i.src=src;else i.removeAttribute("src")};
+f.elements.useOwn.onchange=()=>{syncOwn();if(f.elements.useOwn.checked)f.elements.own.click()};
+f.elements.own.onchange=async()=>{
+  const file=f.elements.own.files[0];if(!file){return}
+  try{preview(await shrink(file))}catch(err){preview("");say("Nie udało się wczytać zdjęcia.")}
+};
 const oldInfo=t=>$("#oldInfo").textContent=t;
 const syncOld=()=>$("#oldBox").hidden=!f.elements.useOld.checked;
 f.elements.useOld.onchange=syncOld;
@@ -155,6 +163,7 @@ function openForm(p={},id=null){
   for(const k of ["name","plu"])f.elements[k].value=p[k]||"";
   f.elements.category.value=p.category||(id?"":cat.value)||"Bez kategorii";
   f.elements.useOwn.checked=!!p.img;syncOwn();
+  preview(String(p.img||"").startsWith("data:image/")?p.img:"");
   f.elements.oldPlu.value=p.oldPlu||"";f.elements.useOld.checked=!!p.oldPlu;syncOld();oldInfo("");
   f.hidden=false;f.scrollIntoView();
 }
