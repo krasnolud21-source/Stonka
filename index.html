@@ -32,6 +32,7 @@ li svg{display:block;max-width:100%;height:auto;margin-top:6px;border-radius:6px
 li button{padding:8px}
 #msg{color:var(--mut);min-height:1.4em}
 [hidden]{display:none!important}
+body.guest :is(#add,#f,li button,.row:has(#exp)){display:none!important}
 li{cursor:pointer}
 #big{position:fixed;inset:0;z-index:9;background:#fff;color:#000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:12px;text-align:center}
 #big svg{width:100%;height:auto;max-height:70%}
@@ -45,6 +46,7 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 <label>Login<input name="mail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
 <label>Hasło<input name="pass" type="password" required autocomplete="current-password"></label>
 <div class="row"><button type="button" id="go" class="main">Zaloguj</button></div>
+<div class="row"><button type="button" id="guest">Wchodzę bez konta</button></div>
 <p id="info" role="alert"></p>
 </form>
 <input id="q" type="search" placeholder="Szukaj: nazwa lub PLU" aria-label="Szukaj produktu">
@@ -159,6 +161,7 @@ function render(){
   if(col&&!found.length)ul.append(el("li",items.length?"Brak wyników. Możesz dodać ten produkt.":"Lista jest pusta. Dodaj pierwszy produkt."));
 }
 function openForm(p={},id=null){
+  if(document.body.classList.contains("guest")){say("Nie ma na liście. Dodawanie wymaga zalogowania.");return}
   editId=id;f.reset();
   for(const k of ["name","plu"])f.elements[k].value=p[k]||"";
   f.elements.category.value=p.category||(id?"":cat.value)||"Bez kategorii";
@@ -240,7 +243,6 @@ function startCloud(){
   firebase.initializeApp(firebaseConfig);
   const auth=firebase.auth(),login=$("#login");
   let stop=null;
-  $("#out").onclick=()=>auth.signOut();
   const info=t=>$("#info").textContent=t;
   const signIn=async e=>{
     if(e)e.preventDefault();
@@ -251,15 +253,21 @@ function startCloud(){
   };
   login.onsubmit=signIn;$("#go").onclick=signIn;
   login.onkeydown=e=>{if(e.key==="Enter")signIn(e)};
-  auth.onAuthStateChanged(user=>{
-    if(stop)stop();stop=null;col=null;items=[];render();
-    info("");login.hidden=!!user;document.body.classList.toggle("locked",!user);$("#out").hidden=!user;
-    if(!user){f.hidden=true;login.reset()}
-    if(!user){say("Zaloguj się, aby zobaczyć listę.");return}
+  let user=null,guest=false;
+  const show=()=>{
+    if(stop)stop();stop=null;col=null;items=[];
+    const inside=!!user||guest,body=document.body.classList;
+    body.toggle("locked",!inside);body.toggle("guest",!user&&guest);
+    login.hidden=inside;$("#out").hidden=!inside;$("#out").textContent=user?"Wyloguj":"Przejdź do logowania";
+    f.hidden=true;$("#big").hidden=true;info("");render();
+    if(!inside){login.reset();say("Zaloguj się lub wejdź bez konta.");return}
     col=firebase.firestore().collection("products");
-    stop=col.onSnapshot(q=>{items=q.docs.map(d=>({...d.data(),id:d.id}));say("Zsynchronizowano.");render()},
+    stop=col.onSnapshot(q=>{items=q.docs.map(d=>({...d.data(),id:d.id}));say(user?"Zsynchronizowano.":"Tryb podglądu.");render()},
       ()=>say("Brak dostępu do chmury. Sprawdź reguły w Firebase."));
-  });
+  };
+  $("#guest").onclick=()=>{guest=true;show()};
+  $("#out").onclick=()=>{guest=false;if(user)auth.signOut();else show()};
+  auth.onAuthStateChanged(u=>{user=u;if(u)guest=false;show()});
 }
 if(!firebaseConfig){document.body.classList.remove("locked");startLocal()}
 else if(window.firebase)startCloud();
