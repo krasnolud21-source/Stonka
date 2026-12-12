@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Moje produkty</title>
+<title>E kodownik 2.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pacifico&display=swap">
 <style>
 :root{--bg:#eef3ee;--card:#fff;--ink:#14261b;--mut:#55695c;--line:#c5d3c8;--acc:#17663a;--on:#fff;--tag:#ffe45c;--tagink:#241f00;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1913;--card:#18251d;--ink:#e8f2ea;--mut:#9db3a4;--line:#32463a;--acc:#6fd694;--on:#06210f;color-scheme:dark}}
@@ -32,6 +34,16 @@ li svg{display:block;max-width:100%;height:auto;margin-top:6px;border-radius:6px
 li button{padding:8px}
 #msg{color:var(--mut);min-height:1.4em}
 [hidden]{display:none!important}
+#brand{--spread:.5em;--shift:.01em;--base:#00c43a;--c1:#39ff14;--c2:#b6ff00;background:#07110a;border-radius:14px;padding:10px 14px;margin:0 0 12px}
+#brand h1{margin:0;font:400 1.5rem/1.2 Pacifico,cursive;color:#eaffea;letter-spacing:-.01em;text-shadow:0 0 .05em var(--c1),0 0 .1em var(--base),calc(var(--shift)*1) calc(var(--shift)*1) calc(var(--spread)/50) var(--c1),calc(var(--shift)*-1) calc(var(--shift)*-1) calc(var(--spread)/50) var(--c1),0 0 var(--spread) var(--base),0 0 calc(var(--spread)/1.5) var(--base)}
+#brand p{margin:2px 0 0;font-size:.75rem;color:#8fd9a3}
+#brand h1 span:nth-child(1){animation:flick1 1s infinite alternate ease-in-out}
+#brand h1 span:nth-child(2){animation:flick1 1.5s infinite alternate ease-in-out}
+#brand h1 span:nth-child(3){animation:flick1 .47s infinite alternate ease-in-out}
+#brand .dot{animation:dotblink 1s steps(1) infinite}
+@keyframes flick1{95%{text-shadow:0 0 .05em var(--c1),0 0 .1em var(--base),0 0 var(--spread) var(--base)}98%{text-shadow:0 0 .05em var(--c1),0 0 .1em var(--c2),0 0 0 var(--base)}}
+@keyframes dotblink{0%{opacity:1}50%{opacity:.08;text-shadow:none}}
+@media(prefers-reduced-motion:reduce){#brand h1 span{animation:none!important}}
 #tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
 .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:104px;padding:10px;border-radius:16px;border:1px solid var(--line);background:hsla(var(--h),65%,50%,.16);color:var(--ink);cursor:pointer;text-align:center;font-weight:700}
 .tile:active{transform:scale(.97)}
@@ -44,12 +56,12 @@ body.guest :is(#add,#f,li button,.row:has(#exp)){display:none!important}
 li{cursor:pointer}
 #big{position:fixed;inset:0;z-index:9;background:#fff;color:#000;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:12px;text-align:center}
 #big svg{width:100%;height:auto;max-height:70%}
-body.locked main>:not(h1,#login,#msg){display:none!important}
+body.locked main>:not(#brand,#login,#msg){display:none!important}
 </style>
 </head>
 <body class="locked">
 <main>
-<h1>Moje produkty</h1>
+<header id="brand"><h1><span>E</span> <span>kod</span><span>ownik</span> <span>2</span><span class="dot">.</span><span>0</span></h1><p>Created by Jakub</p></header>
 <form id="login" hidden>
 <label>Login<input name="mail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
 <label>Hasło<input name="pass" type="password" required autocomplete="current-password"></label>
