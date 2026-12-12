@@ -73,6 +73,7 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 <p id="oldInfo" role="status"></p>
 </div>
 <label>Kategoria<select name="category"></select></label>
+<label id="subBox" hidden>Podkategoria<select name="sub"></select></label>
 <label><input type="checkbox" name="useOwn"> Dodaj własne zdjęcie</label>
 <div id="ownBox" hidden>
 <label class="btn">Zrób zdjęcie aparatem<input type="file" name="own" accept="image/*" capture="environment" hidden></label>
@@ -146,36 +147,48 @@ function showBig(p){
   $("#big h2").textContent=p.name;$("#big").hidden=false;
 }
 $("#big").onclick=()=>$("#big").hidden=true;
-let page=0,showAll=false;
+let page=0,showAll=false,sub="",subAll=false;
 $("#newer").onclick=()=>{page--;render()};
 $("#older").onclick=()=>{page++;render()};
 const tileIcons={...catIcons,"Bez kategorii":"📦","Inne":"📦"};
-function drawTiles(){
+const SUBS={"Pieczywo":["Chleby","Bułki","Słodkie","Słone"]};
+const subIcons={"Chleby":"🍞","Bułki":"🥖","Słodkie":"🍩","Słone":"🥨","Wszystkie":"🥐"};
+function drawTiles(list){
   const box=$("#tiles");box.textContent="";
-  const names=["Wszystkie",...[...cat.options].map(o=>o.value).filter(Boolean)];
-  names.forEach((n,i)=>{
-    const c=n==="Wszystkie"?items.length:items.filter(p=>catOf(p)===n).length;
-    const b=document.createElement("button");b.type="button";b.className="tile"+(c?"":" empty");
-    b.style.setProperty("--h",n==="Wszystkie"?150:(i*47)%360);
-    b.append(el("span",n==="Wszystkie"?"🛒":(tileIcons[n]||"📦"),"ic"),el("span",n),el("small",c+" poz."));
-    b.onclick=()=>{if(n==="Wszystkie")showAll=true;else cat.value=n;page=0;render();window.scrollTo(0,0)};
+  list.forEach((e,i)=>{
+    const b=document.createElement("button");b.type="button";b.className="tile"+(e.count?"":" empty");
+    b.style.setProperty("--h",e.hue??(i*47)%360);
+    b.append(el("span",e.icon,"ic"),el("span",e.name),el("small",e.count+" poz."));
+    b.onclick=()=>{e.go();page=0;render();window.scrollTo(0,0)};
     box.append(b);
   });
 }
-$("#backBtn").onclick=()=>{showAll=false;cat.value="";q.value="";page=0;render();window.scrollTo(0,0)};
+function homeTiles(){
+  const names=[...cat.options].map(o=>o.value).filter(Boolean);
+  drawTiles([{name:"Wszystkie",icon:"🛒",count:items.length,hue:150,go:()=>showAll=true},
+    ...names.map((n,i)=>({name:n,icon:tileIcons[n]||"📦",count:items.filter(p=>catOf(p)===n).length,hue:((i+1)*47)%360,go:()=>cat.value=n}))]);
+}
+function subTiles(){
+  const inCat=items.filter(p=>catOf(p)===cat.value);
+  drawTiles([{name:"Wszystkie "+cat.value.toLowerCase(),icon:subIcons.Wszystkie,count:inCat.length,hue:150,go:()=>subAll=true},
+    ...SUBS[cat.value].map((n,i)=>({name:n,icon:subIcons[n]||"📦",count:inCat.filter(p=>p.sub===n).length,hue:((i+1)*70)%360,go:()=>sub=n}))]);
+}
+$("#backBtn").onclick=()=>{if(sub||subAll){sub="";subAll=false}else{showAll=false;cat.value="";q.value=""}page=0;render();window.scrollTo(0,0)};
 function render(){
   const t=norm(q.value.trim()),ul=$("#list");ul.textContent="";
-  const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&norm([p.name,p.plu,p.oldPlu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(b.id).localeCompare(String(a.id)));
+  const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&(!sub||p.sub===sub)&&norm([p.name,p.plu,p.oldPlu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(b.id).localeCompare(String(a.id)));
   const home=!t&&!cat.value&&!showAll;
-  $("#tiles").hidden=!home;ul.hidden=home;$("#back").hidden=home||!!t;
-  if(home)drawTiles();
+  const subHome=!t&&!!SUBS[cat.value]&&!sub&&!subAll;
+  $("#tiles").hidden=!(home||subHome);ul.hidden=home||subHome;$("#back").hidden=home||!!t;
+  $("#backBtn").textContent=(sub||subAll)?"‹ "+cat.value:"‹ Wszystkie kategorie";
+  if(home)homeTiles();else if(subHome)subTiles();
   const all=!!t,pages=Math.max(1,Math.ceil(found.length/5));
   page=Math.min(page,pages-1);
-  $("#pager").hidden=all||home||pages<2;$("#pageNo").textContent=(page+1)+" / "+pages;
+  $("#pager").hidden=all||home||subHome||pages<2;$("#pageNo").textContent=(page+1)+" / "+pages;
   $("#newer").disabled=page===0;$("#older").disabled=page===pages-1;
   for(const p of all?found:found.slice(page*5,page*5+5)){
     const li=document.createElement("li"),d=document.createElement("div");
-    d.append(el("strong",p.name),el("small",catOf(p)));
+    d.append(el("strong",p.name),el("small",catOf(p)+(p.sub?" · "+p.sub:"")));
     const ed=el("button","Edytuj"),del=el("button","Usuń");
     ed.onclick=()=>openForm(p,p.id);
     del.onclick=async()=>{
@@ -194,11 +207,16 @@ function render(){
   }
   if(col&&!found.length)ul.append(el("li",items.length?"Brak wyników. Możesz dodać ten produkt.":"Lista jest pusta. Dodaj pierwszy produkt."));
 }
+for(const n of SUBS.Pieczywo)f.elements.sub.add(new Option(n,n));
+f.elements.sub.add(new Option("— brak —",""),0);
+const syncSub=()=>$("#subBox").hidden=!SUBS[f.elements.category.value];
+f.elements.category.onchange=syncSub;
 function openForm(p={},id=null){
   if(document.body.classList.contains("guest")){say("Nie ma na liście. To konto może tylko przeglądać.");return}
   editId=id;f.reset();
   for(const k of ["name","plu"])f.elements[k].value=p[k]||"";
   f.elements.category.value=p.category||(id?"":cat.value)||"Bez kategorii";
+  f.elements.sub.value=p.sub||(id?"":sub)||"";syncSub();
   f.elements.useOwn.checked=!!p.img;syncOwn();
   preview(String(p.img||"").startsWith("data:image/")?p.img:"");
   f.elements.oldPlu.value=p.oldPlu||"";f.elements.useOld.checked=!!p.oldPlu;syncOld();oldInfo("");
@@ -207,11 +225,12 @@ function openForm(p={},id=null){
 $("#add").onclick=()=>openForm(/^\d+$/.test(q.value)?{plu:q.value}:{name:q.value});
 $("#cancel").onclick=()=>f.hidden=true;
 q.oninput=()=>{page=0;render()};
-cat.onchange=()=>{showAll=false;page=0;render()};
+cat.onchange=()=>{showAll=false;sub="";subAll=false;page=0;render()};
 f.onsubmit=async e=>{
   e.preventDefault();
   if(!col){say("Brak połączenia z chmurą, nie zapisano.");return}
   const p={};for(const k of ["name","plu","category"])p[k]=f.elements[k].value.trim();
+  if(SUBS[p.category]&&f.elements.sub.value)p.sub=f.elements.sub.value;
   const old=items.find(x=>x.id===editId);if(old&&old.ean)p.ean=old.ean;
   if(f.elements.useOld.checked){
     p.oldPlu=f.elements.oldPlu.value.trim();
@@ -226,13 +245,13 @@ f.onsubmit=async e=>{
   if(dup){say("Ten kod ma już produkt: "+dup.name);return}
   try{
     await col.doc(editId||"p"+Date.now()+Math.random().toString(36).slice(2,6)).set(p);
-    f.hidden=true;q.value="";showAll=false;cat.value=p.category||"";page=0;render();say("Zapisano w tym telefonie.");
+    f.hidden=true;q.value="";showAll=false;cat.value=p.category||"";sub=p.sub||"";subAll=!p.sub&&!!SUBS[p.category];page=0;render();say("Zapisano w tym telefonie.");
   }catch(err){say("Nie udało się zapisać. Spróbuj ponownie.")}
 };
 function found(data){
   const hit=items.find(p=>data.plu&&[p.plu,p.oldPlu,p.ean].includes(data.plu))
     ||items.find(p=>data.name&&norm(p.name)===norm(data.name));
-  if(hit){cat.value="";showAll=false;q.value=hit.name;render();say("Znaleziono na liście.")}
+  if(hit){cat.value="";showAll=false;sub="";subAll=false;q.value=hit.name;render();say("Znaleziono na liście.")}
   else{openForm(data);say("Nie ma na liście. Sprawdź dane i zapisz.")}
 }
 $("#photo").onchange=async e=>{
@@ -301,7 +320,7 @@ function startCloud(){
       ()=>say("Brak dostępu do chmury. Sprawdź reguły w Firebase."));
   };
   $("#out").onclick=()=>auth.signOut();
-  auth.onAuthStateChanged(u=>{user=u;page=0;showAll=false;q.value="";cat.value="";show()});
+  auth.onAuthStateChanged(u=>{user=u;page=0;showAll=false;sub="";subAll=false;q.value="";cat.value="";show()});
 }
 if(!firebaseConfig){document.body.classList.remove("locked");startLocal()}
 else if(window.firebase)startCloud();
