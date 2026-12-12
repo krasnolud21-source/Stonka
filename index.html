@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kodownik 2.0 by Jakub</title>
+<title>Moje produkty</title>
 <style>
 :root{--bg:#eef3ee;--card:#fff;--ink:#14261b;--mut:#55695c;--line:#c5d3c8;--acc:#17663a;--on:#fff;--tag:#ffe45c;--tagink:#241f00;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1913;--card:#18251d;--ink:#e8f2ea;--mut:#9db3a4;--line:#32463a;--acc:#6fd694;--on:#06210f;color-scheme:dark}}
@@ -32,6 +32,12 @@ li svg{display:block;max-width:100%;height:auto;margin-top:6px;border-radius:6px
 li button{padding:8px}
 #msg{color:var(--mut);min-height:1.4em}
 [hidden]{display:none!important}
+#tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:104px;padding:10px;border-radius:16px;border:1px solid var(--line);background:hsla(var(--h),65%,50%,.16);color:var(--ink);cursor:pointer;text-align:center;font-weight:700}
+.tile:active{transform:scale(.97)}
+.tile .ic{font-size:2.5rem;line-height:1}
+.tile small{font-weight:500;color:var(--mut)}
+.tile.empty{opacity:.55}
 #pager{align-items:center;text-align:center}
 button:disabled{opacity:.4}
 body.guest :is(#add,#f,li button,.row:has(#exp)){display:none!important}
@@ -43,8 +49,7 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 </head>
 <body class="locked">
 <main>
-<h1>Twój eKodownik w zasięgu ręki</h1>
-<h3>Created by Jakub </h3>  
+<h1>Moje produkty</h1>
 <form id="login" hidden>
 <label>Login<input name="mail" type="text" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
 <label>Hasło<input name="pass" type="password" required autocomplete="current-password"></label>
@@ -75,6 +80,8 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 </div>
 <div class="row"><button type="button" id="cancel">Anuluj</button><button class="main">Zapisz</button></div>
 </form>
+<div id="tiles"></div>
+<div class="row" id="back" hidden><button type="button" id="backBtn">‹ Wszystkie kategorie</button></div>
 <ul id="list"></ul>
 <div class="row" id="pager" hidden><button type="button" id="newer">‹ Nowsze</button><span id="pageNo"></span><button type="button" id="older">Starsze ›</button></div>
 <div class="row"><button id="exp">Zapisz kopię</button><label class="btn">Wczytaj kopię<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
@@ -91,12 +98,12 @@ body.locked main>:not(h1,#login,#msg){display:none!important}
 const $=s=>document.querySelector(s),f=$("#f"),q=$("#q"),msg=$("#msg");
 let col=null,ai=null,items=[],editId=null;
 const cat=$("#cat");
-for(const c of ["Bez kategorii","Owoce","Warzywa","Pieczywo","Nabiał","Mięso i wędliny","Napoje","Słodycze","Chemia","Non food","Spożywcze","Inne"]){
+for(const c of ["Bez kategorii","Owoce","Warzywa","Pieczywo","Nabiał","Mięso i wędliny","Napoje","Słodycze","Chemia","Non food","Spożywcze","Cukierki","Inne"]){
   cat.add(new Option(c,c));f.elements.category.add(new Option(c,c));
 }
 const catOf=p=>p.category||"Bez kategorii";
 const icons=[["banan","🍌"],["jabl","🍎"],["gruszk","🍐"],["cytryn","🍋"],["pomarancz","🍊"],["truskaw","🍓"],["winogron","🍇"],["pomidor","🍅"],["ogorek","🥒"],["marchew","🥕"],["ziemniak","🥔"],["cebul","🧅"],["papryk","🫑"],["chleb","🍞"],["bulk","🥖"],["mleko","🥛"],["jaj","🥚"],["woda","💧"]];
-const catIcons={"Owoce":"🍎","Warzywa":"🥦","Pieczywo":"🥐","Nabiał":"🧀","Mięso i wędliny":"🥩","Napoje":"🥤","Słodycze":"🍬","Chemia":"🧴","Non food":"🛍️","Spożywcze":"🛒"};
+const catIcons={"Owoce":"🍎","Warzywa":"🥦","Pieczywo":"🥐","Nabiał":"🧀","Mięso i wędliny":"🥩","Napoje":"🥤","Słodycze":"🍩","Chemia":"🧴","Non food":"🛍️","Spożywcze":"🛒","Cukierki":"🍬"};
 function pic(p){
   if(String(p.img||"").startsWith("data:image/")){const i=el("img","","pic");i.src=p.img;i.alt=p.name;return i}
   const hit=icons.find(x=>norm(p.name).includes(x[0]));
@@ -139,15 +146,32 @@ function showBig(p){
   $("#big h2").textContent=p.name;$("#big").hidden=false;
 }
 $("#big").onclick=()=>$("#big").hidden=true;
-let page=0;
+let page=0,showAll=false;
 $("#newer").onclick=()=>{page--;render()};
 $("#older").onclick=()=>{page++;render()};
+const tileIcons={...catIcons,"Bez kategorii":"📦","Inne":"📦"};
+function drawTiles(){
+  const box=$("#tiles");box.textContent="";
+  const names=["Wszystkie",...[...cat.options].map(o=>o.value).filter(Boolean)];
+  names.forEach((n,i)=>{
+    const c=n==="Wszystkie"?items.length:items.filter(p=>catOf(p)===n).length;
+    const b=document.createElement("button");b.type="button";b.className="tile"+(c?"":" empty");
+    b.style.setProperty("--h",n==="Wszystkie"?150:(i*47)%360);
+    b.append(el("span",n==="Wszystkie"?"🛒":(tileIcons[n]||"📦"),"ic"),el("span",n),el("small",c+" poz."));
+    b.onclick=()=>{if(n==="Wszystkie")showAll=true;else cat.value=n;page=0;render();window.scrollTo(0,0)};
+    box.append(b);
+  });
+}
+$("#backBtn").onclick=()=>{showAll=false;cat.value="";q.value="";page=0;render();window.scrollTo(0,0)};
 function render(){
   const t=norm(q.value.trim()),ul=$("#list");ul.textContent="";
   const found=items.filter(p=>(!cat.value||catOf(p)===cat.value)&&norm([p.name,p.plu,p.oldPlu,p.ean].join(" ")).includes(t)).sort((a,b)=>String(b.id).localeCompare(String(a.id)));
+  const home=!t&&!cat.value&&!showAll;
+  $("#tiles").hidden=!home;ul.hidden=home;$("#back").hidden=home||!!t;
+  if(home)drawTiles();
   const all=!!t,pages=Math.max(1,Math.ceil(found.length/5));
   page=Math.min(page,pages-1);
-  $("#pager").hidden=all||pages<2;$("#pageNo").textContent=(page+1)+" / "+pages;
+  $("#pager").hidden=all||home||pages<2;$("#pageNo").textContent=(page+1)+" / "+pages;
   $("#newer").disabled=page===0;$("#older").disabled=page===pages-1;
   for(const p of all?found:found.slice(page*5,page*5+5)){
     const li=document.createElement("li"),d=document.createElement("div");
@@ -182,7 +206,8 @@ function openForm(p={},id=null){
 }
 $("#add").onclick=()=>openForm(/^\d+$/.test(q.value)?{plu:q.value}:{name:q.value});
 $("#cancel").onclick=()=>f.hidden=true;
-q.oninput=cat.onchange=()=>{page=0;render()};
+q.oninput=()=>{page=0;render()};
+cat.onchange=()=>{showAll=false;page=0;render()};
 f.onsubmit=async e=>{
   e.preventDefault();
   if(!col){say("Brak połączenia z chmurą, nie zapisano.");return}
@@ -201,13 +226,13 @@ f.onsubmit=async e=>{
   if(dup){say("Ten kod ma już produkt: "+dup.name);return}
   try{
     await col.doc(editId||"p"+Date.now()+Math.random().toString(36).slice(2,6)).set(p);
-    f.hidden=true;q.value="";cat.value="";page=0;render();say("Zapisano w tym telefonie.");
+    f.hidden=true;q.value="";showAll=false;cat.value=p.category||"";page=0;render();say("Zapisano w tym telefonie.");
   }catch(err){say("Nie udało się zapisać. Spróbuj ponownie.")}
 };
 function found(data){
   const hit=items.find(p=>data.plu&&[p.plu,p.oldPlu,p.ean].includes(data.plu))
     ||items.find(p=>data.name&&norm(p.name)===norm(data.name));
-  if(hit){cat.value="";q.value=hit.name;render();say("Znaleziono na liście.")}
+  if(hit){cat.value="";showAll=false;q.value=hit.name;render();say("Znaleziono na liście.")}
   else{openForm(data);say("Nie ma na liście. Sprawdź dane i zapisz.")}
 }
 $("#photo").onchange=async e=>{
@@ -276,7 +301,7 @@ function startCloud(){
       ()=>say("Brak dostępu do chmury. Sprawdź reguły w Firebase."));
   };
   $("#out").onclick=()=>auth.signOut();
-  auth.onAuthStateChanged(u=>{user=u;page=0;q.value="";cat.value="";show()});
+  auth.onAuthStateChanged(u=>{user=u;page=0;showAll=false;q.value="";cat.value="";show()});
 }
 if(!firebaseConfig){document.body.classList.remove("locked");startLocal()}
 else if(window.firebase)startCloud();
